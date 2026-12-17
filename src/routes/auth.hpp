@@ -137,6 +137,35 @@ namespace Auth {
         });
 
         // ─── 4. Refresh ─────────────────────────────────────────────────────
+        // Активные сессии текущего пользователя
+        svr.Get("/api/v1.1/auth/my-sessions",
+            [](const Request& req, Response& res) {
+
+                string role, name;
+                int uid = auth(req, role, name);
+
+                if (!uid) {
+                    res.status = 401;
+                    return;
+                }
+
+                auto rows = db_all(
+                    "SELECT rowid, expires_at FROM sessions "
+                    "WHERE user_id=? AND expires_at>? "
+                    "ORDER BY expires_at DESC;",
+                    { to_string(uid), now_iso() });
+
+                JArr arr;
+
+                for (const auto& r : rows) {
+                    JObj o;
+                    o.int_("session_id", stoll(r[0]));
+                    o.str("expires_at", r[1]);
+                    arr.add(o.str());
+                }
+
+                res.set_content(arr.str(), "application/json");
+            });
         svr.Post("/api/v1.1/auth/refresh", [](const Request& req, Response& res) {
             string role, name;
             if (!auth(req, role, name)) { res.status = 401; return; }
